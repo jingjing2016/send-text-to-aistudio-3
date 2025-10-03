@@ -7,7 +7,8 @@
     "tabs",
     "scripting",
     "storage",
-    "notifications"
+    "notifications",
+    "offscreen"
   ],
   "options_ui": {
     "page": "options.html",
@@ -19,6 +20,15 @@
   "optional_host_permissions": [],
   "background": {
     "service_worker": "background.js"
+  },
+  "commands": {
+    "send-clipboard-in-background": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Send clipboard content to the background tab"
+    }
   },
   "content_scripts": [
     {

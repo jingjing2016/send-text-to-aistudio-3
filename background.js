@@ -12,49 +12,129 @@ const DEFAULTS = {
     }
 };
 
-// Listen for messages from the content script
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === "sendText" && request.text) {
-        // First, get the user's settings from storage
-        chrome.storage.sync.get(DEFAULTS, (data) => {
-            const { settings } = data;
-            // The user provides a 1-based index, but the API expects 0-based.
-            const targetTabIndex = settings.targetTabIndex - 1;
+// --- Offscreen Document Management ---
+let creating; // A global promise to avoid race conditions when creating the offscreen document
 
-            // 1. Find the target tab by its index
-            chrome.tabs.query({ index: targetTabIndex }, (tabs) => {
-                if (tabs.length > 0) {
-                    const targetTab = tabs[0];
-                    // 2. Execute script in the found tab
-                    chrome.scripting.executeScript({
-                        target: { tabId: targetTab.id },
-                        function: fillInputAndSubmit,
-                        args: [request.text, settings.submitKey] // Pass text and submit key
-                    }, () => {
-                        // 3. After script execution, check if we need to bring the tab to the foreground
-                        if (request.sendInForeground) {
-                            chrome.tabs.update(targetTab.id, { active: true });
-                            chrome.windows.update(targetTab.windowId, { focused: true });
-                        }
-                    });
-                } else {
-                    // 3. If no tab is found, notify the user.
-                    // This is better than creating a new tab, which might not be what the user wants.
-                    console.warn(`Send Text: No tab found at index ${settings.targetTabIndex}.`);
-                    // Optionally, create a user-facing notification
-                    chrome.notifications.create({
-                        type: 'basic',
-                        iconUrl: 'icon.png',
-                        title: 'Send Text Failed',
-                        message: `Could not find a tab at position ${settings.targetTabIndex}.`
-                    });
-                }
-            });
-        });
+async function setupOffscreenDocument(path) {
+    const offscreenUrl = chrome.runtime.getURL(path);
+    // Check if an offscreen document is already running.
+    const existingContexts = await chrome.runtime.getContexts({
+        contextTypes: ['OFFSCREEN_DOCUMENT'],
+        documentUrls: [offscreenUrl]
+    });
+
+    if (existingContexts.length > 0) {
+        return;
     }
-    // Return true to indicate you wish to send a response asynchronously
+
+    // Create the offscreen document.
+    if (creating) {
+        await creating;
+    } else {
+        creating = chrome.offscreen.createDocument({
+            url: path,
+            reasons: ['CLIPBOARD'],
+            justification: 'Reading from clipboard requires an offscreen document.',
+        });
+        await creating;
+        creating = null;
+    }
+}
+
+async function readFromClipboard() {
+    await setupOffscreenDocument('offscreen.html');
+
+    // Use a promise to handle the asynchronous response
+    return new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage({
+            action: 'read-from-clipboard'
+        }, (response) => {
+            if (chrome.runtime.lastError) {
+                // If an error occurs (e.g., no listener), reject the promise
+                return reject(new Error(chrome.runtime.lastError.message));
+            }
+
+            if (response && response.success) {
+                resolve(response.text);
+            } else {
+                // Handle cases where the message was received but failed
+                reject(new Error(response ? response.error : 'Unknown error reading clipboard.'));
+            }
+        });
+    });
+}
+
+
+// --- Command Listener for Hotkey ---
+chrome.commands.onCommand.addListener(async (command) => {
+    if (command === 'send-clipboard-in-background') {
+        try {
+            const clipboardText = await readFromClipboard();
+            if (clipboardText) {
+                sendTextToTab(clipboardText, false); // Always send in background
+            }
+        } catch (error) {
+            console.error('Failed to read from clipboard:', error);
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: 'icon.png',
+                title: 'Clipboard Read Failed',
+                message: `Could not read from the clipboard: ${error.message}`
+            });
+        }
+    }
+});
+
+// --- Message Listener for Icon Clicks ---
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    // Exclude messages intended for the offscreen document
+    if (request.action === 'read-from-clipboard') {
+        return; // Let the offscreen document's listener handle this
+    }
+
+    if (request.action === "sendText" && request.text) {
+        sendTextToTab(request.text, request.sendInForeground);
+    }
+    // Indicate that the response will be sent asynchronously
     return true;
 });
+
+
+/**
+ * Sends the given text to the configured target tab.
+ * @param {string} text - The text to send.
+ * @param {boolean} [sendInForeground=false] - Whether to activate the tab after sending.
+ */
+function sendTextToTab(text, sendInForeground = false) {
+    chrome.storage.sync.get(DEFAULTS, (data) => {
+        const { settings } = data;
+        const targetTabIndex = settings.targetTabIndex - 1;
+
+        chrome.tabs.query({ index: targetTabIndex }, (tabs) => {
+            if (tabs.length > 0) {
+                const targetTab = tabs[0];
+                chrome.scripting.executeScript({
+                    target: { tabId: targetTab.id },
+                    function: fillInputAndSubmit,
+                    args: [text, settings.submitKey]
+                }, () => {
+                    if (sendInForeground) {
+                        chrome.tabs.update(targetTab.id, { active: true });
+                        chrome.windows.update(targetTab.windowId, { focused: true });
+                    }
+                });
+            } else {
+                console.warn(`Send Text: No tab found at index ${settings.targetTabIndex}.`);
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icon.png',
+                    title: 'Send Text Failed',
+                    message: `Could not find a tab at position ${settings.targetTabIndex}.`
+                });
+            }
+        });
+    });
+}
 
 /**
  * This function is injected into the target page.

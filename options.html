@@ -73,7 +73,19 @@
     <label><input type="radio" name="submitKey" value="enter"> Enter</label>
   </div>
 
-  <h2>2. Icon Position Anchor</h2>
+  <h2>2. Clipboard Hotkey</h2>
+  <div class="options-group">
+    <p>
+      Press a hotkey to send the clipboard contents to the target tab.
+      The current hotkey is: <strong id="clipboardHotkey"></strong>
+    </p>
+    <button id="configureHotkey">Configure Hotkey</button>
+    <p style="font-size: 0.8em; color: #666; margin-top: 0.5em;">
+      This will open the Chrome extensions page where you can set your preferred shortcut.
+    </p>
+  </div>
+
+  <h2>3. Icon Position Anchor</h2>
   <p>Choose the corner of the text selection to use as a base position.</p>
   <div class="options-group">
     <label><input type="radio" name="anchor" value="top-right"> Top-Right</label>
@@ -82,7 +94,7 @@
     <label><input type="radio" name="anchor" value="bottom-left"> Bottom-Left</label>
   </div>
 
-  <h2>3. Position Offset</h2>
+  <h2>4. Position Offset</h2>
   <p>Use the sliders to adjust the icon's position relative to the anchor point.</p>
   <div class="slider-group">
     <label>Horizontal: <input type="range" id="offsetX" min="-50" max="50" value="0"> <span id="offsetXValue">0 px</span></label>

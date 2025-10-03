@@ -6,6 +6,9 @@ const resetButton = document.getElementById('reset');
 // Target & Submission
 const targetTabIndexInput = document.getElementById('targetTabIndex');
 const submitKeyRadios = document.querySelectorAll('input[name="submitKey"]');
+// Hotkey
+const clipboardHotkeySpan = document.getElementById('clipboardHotkey');
+const configureHotkeyButton = document.getElementById('configureHotkey');
 // Position
 const anchorRadios = document.querySelectorAll('input[name="anchor"]');
 const offsetXSlider = document.getElementById('offsetX');
@@ -66,6 +69,18 @@ function restoreOptions() {
 
         updateSliderValues();
     });
+    displayClipboardHotkey();
+}
+
+function displayClipboardHotkey() {
+    chrome.commands.getAll((commands) => {
+        const command = commands.find(c => c.name === 'send-clipboard-in-background');
+        if (command && command.shortcut) {
+            clipboardHotkeySpan.textContent = command.shortcut;
+        } else {
+            clipboardHotkeySpan.textContent = 'Not set';
+        }
+    });
 }
 
 function resetToDefaults() {
@@ -88,6 +103,9 @@ function updateSliderValues() {
 // --- Event Listeners ---
 document.addEventListener('DOMContentLoaded', restoreOptions);
 resetButton.addEventListener('click', resetToDefaults);
+configureHotkeyButton.addEventListener('click', () => {
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+});
 
 // Listen for changes on all inputs to save
 targetTabIndexInput.addEventListener('change', saveOptions);
