@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Test Page for Icon Clicker</title>
+</head>
+<body>
+    <h1>Test Page</h1>
+    <p>This page is for testing the icon-clicking Chrome extension.</p>
+
+    <img
+        id="test-icon"
+        src="https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png"
+        alt="A test icon"
+        style="width: 100px; cursor: pointer;"
+        onclick="iconClicked()"
+    >
+
+    <p id="status">Status: Icon has not been clicked.</p>
+
+    <script>
+        function iconClicked() {
+            document.getElementById('status').textContent = 'Status: Icon was clicked successfully!';
+            document.getElementById('status').style.color = 'green';
+        }
+    </script>
+</body>
+</html>

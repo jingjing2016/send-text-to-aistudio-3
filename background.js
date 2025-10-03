@@ -1,5 +1,30 @@
 // background.js
 
+// --- 1. Create Context Menu on Install ---
+chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.create({
+        id: "set-target-icon",
+        title: "Set as target click icon",
+        contexts: ["image"]
+    });
+});
+
+// --- 2. Listen for Context Menu Clicks ---
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === "set-target-icon" && info.srcUrl) {
+        // Save the clicked image's URL to storage
+        chrome.storage.sync.set({ targetIconUrl: info.srcUrl }, () => {
+            // Notify the user that the target has been set
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: 'icon.png',
+                title: 'Target Set',
+                message: `The icon has been set. Use Ctrl+Shift+F to click it.`
+            });
+        });
+    }
+});
+
 const DEFAULTS = {
     settings: {
         targetTabIndex: 1,
@@ -56,6 +81,36 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
 });
 
+// --- 3. Listen for Keyboard Shortcut ---
+chrome.commands.onCommand.addListener((command) => {
+    if (command === "click-target-icon") {
+        // Get the saved target icon URL from storage
+        chrome.storage.sync.get("targetIconUrl", ({ targetIconUrl }) => {
+            if (targetIconUrl) {
+                // Get the current active tab
+                chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                    if (tabs.length > 0) {
+                        // Execute the script in the active tab
+                        chrome.scripting.executeScript({
+                            target: { tabId: tabs[0].id },
+                            function: findAndClickImages,
+                            args: [targetIconUrl]
+                        });
+                    }
+                });
+            } else {
+                // Notify user that no target is set
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icon.png',
+                    title: 'Click Failed',
+                    message: `No target icon has been set. Right-click an image and select "Set as target click icon".`
+                });
+            }
+        });
+    }
+});
+
 /**
  * This function is injected into the target page.
  * It fills an input field and simulates a keypress to submit.
@@ -108,4 +163,30 @@ function fillInputAndSubmit(text, submitKey) {
         const keyupEvent = new KeyboardEvent('keyup', commonEventProps);
         inputField.dispatchEvent(keyupEvent);
     }, 100); // 100ms delay
+}
+
+/**
+ * This function is injected into the active page.
+ * It finds all images matching the stored URL and clicks them.
+ * @param {string} targetUrl - The URL of the target image to click.
+ */
+function findAndClickImages(targetUrl) {
+    // Find all images on the page
+    const images = document.querySelectorAll('img');
+    let clickedCount = 0;
+
+    // Iterate over the images and click the ones that match the target URL
+    images.forEach(img => {
+        if (img.src === targetUrl) {
+            img.click();
+            clickedCount++;
+        }
+    });
+
+    // You could add a notification here if you want to confirm the click
+    // For example, by sending a message back to the background script.
+    if (clickedCount === 0) {
+        // Optionally, alert the user if no matching images were found
+        alert(`Could not find any images matching the target URL: ${targetUrl}`);
+    }
 }
